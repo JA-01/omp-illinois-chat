@@ -1,0 +1,124 @@
+From 21bf1f16481b9530eacb112eaf40f57c24853900 Mon Sep 17 00:00:00 2001
+From: Jaseer Abdulla <jaseer.abdulla@gmail.com>
+Date: Thu, 10 Dec 2026 01:48:48 -0600
+Subject: [PATCH 2/3] Return model text from replaceCitationLinks unsanitized
+
+replaceCitationLinks ran the whole span the state machine handed it
+through sanitize-html, so everything between "1. [" and the next ")" (or
+inside <cite>) came back HTML-escaped with tag attributes and closing
+tags stripped: "if (a < b && c)" became "if (a &lt; b &amp;&amp; c)", and
+an API client's XML tool call lost its name. The rest of the reply is
+never sanitized and react-markdown renders no raw HTML, so this only
+corrupted text. The generated link text and URLs stay sanitized.
+---
+ .../src/utils/__tests__/citations.test.ts     | 25 +++++++------------
+ apps/frontend/src/utils/citations.ts          | 12 ++++++---
+ 2 files changed, 17 insertions(+), 20 deletions(-)
+
+diff --git a/apps/frontend/src/utils/__tests__/citations.test.ts b/apps/frontend/src/utils/__tests__/citations.test.ts
+index 8b2ef3d..b27f541 100644
+--- a/apps/frontend/src/utils/__tests__/citations.test.ts
++++ b/apps/frontend/src/utils/__tests__/citations.test.ts
+@@ -9,28 +9,22 @@ import { makeContextWithMetadata, makeMessage } from '~/test-utils/mocks/chat'
+ import { fetchPresignedUrl } from '../apiUtils'
+ 
+ describe('replaceCitationLinks', () => {
+-  it('sanitizes content when no contexts are available', async () => {
++  it('returns model text unchanged when no contexts are available', async () => {
+     const msg = makeMessage()
+-    const out = await replaceCitationLinks(
+-      '<script>alert(1)</script>',
+-      msg,
+-      new Map(),
+-      'TEST101',
+-    )
+-    expect(out).toContain('&lt;script&gt;')
+-    expect(out).toContain('&lt;/script&gt;')
++    const text = 'if (a < b && c > d) { <invoke name="edit">x</invoke> }'
++    const out = await replaceCitationLinks(text, msg, new Map(), 'TEST101')
++    expect(out).toBe(text)
+   })
+ 
+-  it('returns early (sanitized) when no citation patterns exist', async () => {
++  it('returns model text unchanged when no citation patterns exist', async () => {
+     const msg = makeMessage({ contexts: [makeContextWithMetadata()] })
+     const out = await replaceCitationLinks(
+-      'Hello <b>world</b>',
++      'Hello <b class="x">world</b> & more',
+       msg,
+       new Map(),
+       'TEST101',
+     )
+-    expect(out).toContain('Hello')
+-    expect(out).toContain('&lt;b&gt;world&lt;/b&gt;')
++    expect(out).toBe('Hello <b class="x">world</b> & more')
+   })
+ 
+   it('replaces a single <cite> index with a markdown link', async () => {
+@@ -430,8 +424,7 @@ describe('replaceCitationLinks', () => {
+       'TEST101',
+     )
+ 
+-    // Still present (but HTML-escaped by sanitization)
+-    expect(out).toContain('&lt;cite&gt;2&lt;/cite&gt;')
++    expect(out).toBe('See <cite>2</cite>.')
+   })
+ 
+   it('leaves cite tags untouched when a context entry is missing', async () => {
+@@ -442,7 +435,7 @@ describe('replaceCitationLinks', () => {
+       new Map(),
+       'TEST101',
+     )
+-    expect(out).toContain('&lt;cite&gt;1&lt;/cite&gt;')
++    expect(out).toBe('See <cite>1</cite>.')
+   })
+ 
+   it('leaves filename-style citations untouched when context is missing', async () => {
+diff --git a/apps/frontend/src/utils/citations.ts b/apps/frontend/src/utils/citations.ts
+index 80836f0..ea46d86 100644
+--- a/apps/frontend/src/utils/citations.ts
++++ b/apps/frontend/src/utils/citations.ts
+@@ -76,8 +76,12 @@ export async function replaceCitationLinks(
+     courseName: string,
+   ) => Promise<string | null>,
+ ): Promise<string> {
++  // Only the link text and URLs this function generates are sanitized. The model's own
++  // text streams to the client unsanitized everywhere else, and react-markdown renders
++  // no raw HTML, so escaping it here only corrupted it: a code reply's `a < b && c`
++  // arrived as `a &lt; b &amp;&amp; c`, and tags lost their attributes.
+   if (!lastMessage.contexts) {
+-    return safeText(content)
++    return content
+   }
+ 
+   // Process citations first - this is the most common case
+@@ -95,7 +99,7 @@ export async function replaceCitationLinks(
+ 
+   // Fast path - if no citations and no filename patterns, return early
+   if (!hasCitations && !hasFilenamePattern) {
+-    return safeText(content)
++    return content
+   }
+ 
+   let result = content
+@@ -201,7 +205,7 @@ export async function replaceCitationLinks(
+ 
+   // Fast path - if no filename patterns, return early
+   if (!hasFilenamePattern) {
+-    return safeText(result)
++    return result
+   }
+ 
+   const filenamePattern = /(\b\d+\s*\.)\s*\[(.*?)\]\(#\)/g
+@@ -268,7 +272,7 @@ export async function replaceCitationLinks(
+     result = parts.join('')
+   }
+ 
+-  return safeText(result)
++  return result
+ }
+ 
+ /**
+-- 
+2.39.5 (Apple Git-154)
+

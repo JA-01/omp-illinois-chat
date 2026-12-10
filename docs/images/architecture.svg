@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" width="1000" height="440" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="440" rx="14" fill="#ffffff"/>
+
+  <!-- omp -->
+  <rect x="20" y="24" width="140" height="392" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="90" y="54" text-anchor="middle" font-size="17" font-weight="700" fill="#312e81">omp</text>
+  <g font-size="13" fill="#1e1b4b" text-anchor="middle">
+    <text x="90" y="92">agent loop</text>
+    <text x="90" y="114">tools</text>
+    <text x="90" y="136">/login</text>
+    <text x="90" y="158">compaction</text>
+  </g>
+
+  <!-- plugin -->
+  <rect x="200" y="24" width="290" height="392" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+  <text x="345" y="54" text-anchor="middle" font-size="17" font-weight="700" fill="#065f46">omp-illinois-chat</text>
+  <text x="216" y="88" font-size="12" font-weight="700" fill="#047857" letter-spacing="0.06em">REQUEST</text>
+  <g font-size="13" fill="#064e3b">
+    <text x="216" y="110">• omp's system prompt → first user turn</text>
+    <text x="216" y="131">• tools as in-band XML calls</text>
+    <text x="216" y="152">• notes that steer around server bugs</text>
+    <text x="216" y="173">• 1 MB body check → compaction</text>
+    <text x="216" y="194">• retrieval off, Qwen temperature 0.6</text>
+  </g>
+  <text x="216" y="248" font-size="12" font-weight="700" fill="#047857" letter-spacing="0.06em">REPLY</text>
+  <g font-size="13" fill="#064e3b">
+    <text x="216" y="270">• undo the rewriter's HTML escaping</text>
+    <text x="216" y="291">• split &lt;think&gt; from the answer</text>
+    <text x="216" y="312">• cut at the cap → length (token count)</text>
+    <text x="216" y="333">• garbled call or &lt;/think&gt; → retry</text>
+    <text x="216" y="354">• usage in the model's own tokens</text>
+    <text x="216" y="375">• errors omp can act on</text>
+  </g>
+
+  <!-- server -->
+  <rect x="530" y="24" width="290" height="392" rx="10" fill="#fff7ed" stroke="#f97316" stroke-width="1.5"/>
+  <text x="675" y="54" text-anchor="middle" font-size="17" font-weight="700" fill="#7c2d12">Illinois Chat API</text>
+  <text x="546" y="88" font-size="12" font-weight="700" fill="#c2410c" letter-spacing="0.06em">REQUEST</text>
+  <g font-size="13" fill="#431407">
+    <text x="546" y="110">• replaces the system prompt</text>
+    <text x="546" y="131">• wraps the last turn in &lt;User Query&gt;</text>
+    <text x="546" y="152">• retrieval over the whole transcript</text>
+    <text x="546" y="173">• 1 MB body limit</text>
+    <text x="546" y="194">• no tool-call channel</text>
+  </g>
+  <text x="546" y="248" font-size="12" font-weight="700" fill="#c2410c" letter-spacing="0.06em">REPLY</text>
+  <g font-size="13" fill="#431407">
+    <text x="546" y="270">• raw text, no finish reason or usage</text>
+    <text x="546" y="291">• citation rewriter escapes spans</text>
+    <text x="546" y="312">• … and deletes closing tags in them</text>
+    <text x="546" y="333">• trailing digits never arrive</text>
+    <text x="546" y="354">• output capped at 8192 tokens</text>
+    <text x="546" y="375">• provider errors become bare 500s</text>
+  </g>
+
+  <!-- model -->
+  <rect x="860" y="24" width="120" height="392" rx="10" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="920" y="54" text-anchor="middle" font-size="17" font-weight="700" fill="#4c1d95">vLLM</text>
+  <g font-size="13" fill="#2e1065" text-anchor="middle">
+    <text x="920" y="92">Qwen 3.6 27B</text>
+    <text x="920" y="114">262K context</text>
+    <text x="920" y="136">reasoning</text>
+    <text x="920" y="158">free on NCSA</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#475569" stroke-width="2" fill="none">
+    <line x1="162" y1="140" x2="196" y2="140" marker-end="url(#head)"/>
+    <line x1="492" y1="140" x2="526" y2="140" marker-end="url(#head)"/>
+    <line x1="822" y1="140" x2="856" y2="140" marker-end="url(#head)"/>
+    <line x1="856" y1="318" x2="822" y2="318" marker-end="url(#head)"/>
+    <line x1="526" y1="318" x2="492" y2="318" marker-end="url(#head)"/>
+    <line x1="196" y1="318" x2="162" y2="318" marker-end="url(#head)"/>
+  </g>
+</svg>

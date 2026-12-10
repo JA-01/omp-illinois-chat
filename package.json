@@ -1,0 +1,47 @@
+{
+  "name": "omp-illinois-chat",
+  "version": "1.0.0",
+  "description": "Illinois Chat (chat.illinois.edu) models for oh-my-pi: Qwen 3.6 and every other model your chatbot enables, with the server's quirks handled.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "omp-package",
+    "omp-plugin",
+    "oh-my-pi",
+    "illinois-chat",
+    "uiuc",
+    "llm-provider"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "omp": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test test/unit",
+    "test:upstream": "bun test test/upstream",
+    "test:live": "ILLINOIS_CHAT_LIVE=1 bun test --timeout 600000 test/live",
+    "upstream": "bash scripts/upstream.sh",
+    "gen:catalog": "bun scripts/gen-catalog.ts",
+    "link": "bash scripts/link.sh"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-ai": "19.4.11",
+    "@oh-my-pi/pi-catalog": "19.4.11",
+    "@oh-my-pi/pi-coding-agent": "19.4.11",
+    "@oh-my-pi/pi-natives": "19.4.11",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JA-01/omp-illinois-chat.git"
+  },
+  "homepage": "https://github.com/JA-01/omp-illinois-chat#readme"
+}

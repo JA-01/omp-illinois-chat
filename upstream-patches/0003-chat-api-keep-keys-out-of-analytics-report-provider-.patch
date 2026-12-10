@@ -1,0 +1,172 @@
+From 129c42102db8189f345a932875f7bb999af78e68 Mon Sep 17 00:00:00 2001
+From: Jaseer Abdulla <jaseer.abdulla@gmail.com>
+Date: Thu, 10 Dec 2026 01:48:48 -0600
+Subject: [PATCH 3/3] chat-api: keep keys out of analytics, report provider
+ errors, accept large bodies
+
+- posthog received the whole request body, API key and messages
+  included, whenever validation failed, and the rejected key on a 403.
+  Neither is sent any more.
+- A runner that throws (vLLM rejecting a prompt over the model's context
+  window, for one) became an opaque 500 "Internal server error". The
+  route now answers 502 with the provider's reason.
+- The route had Next's default 1 MB body limit, which an agent
+  conversation reaches long before it fills a 262k-token window. It now
+  accepts 50 MB, as logConversation does.
+---
+ .../pages/api/chat-api/__tests__/chat.test.ts | 69 +++++++++++++++++++
+ apps/frontend/src/pages/api/chat-api/chat.ts  | 29 +++++++-
+ 2 files changed, 95 insertions(+), 3 deletions(-)
+
+diff --git a/apps/frontend/__tests__/pages/api/chat-api/__tests__/chat.test.ts b/apps/frontend/__tests__/pages/api/chat-api/__tests__/chat.test.ts
+index 6557405..0407bb4 100644
+--- a/apps/frontend/__tests__/pages/api/chat-api/__tests__/chat.test.ts
++++ b/apps/frontend/__tests__/pages/api/chat-api/__tests__/chat.test.ts
+@@ -1,5 +1,6 @@
+ /* @vitest-environment node */
+ 
++import posthog from 'posthog-js'
+ import { describe, expect, it, vi } from 'vitest'
+ import chat from '~/pages/api/chat-api/chat'
+ import { createMockReq, createMockRes } from '~/test-utils/nextApi'
+@@ -358,6 +359,74 @@ describe('chat-api/chat', () => {
+     expect(res.status).toHaveBeenCalledWith(500)
+   })
+ 
++  it('returns the provider reason as 502 when routeModelRequest throws', async () => {
++    hoisted.routeModelRequest.mockRejectedValueOnce(
++      new Error(
++        "VLLM API error 400: This model's maximum context length is 262144 tokens.",
++      ),
++    )
++    const res = createMockRes()
++    await chat(
++      createMockReq({
++        method: 'POST',
++        body: {
++          model: 'gpt-4o',
++          messages: [{ id: 'm1', role: 'user', content: 'hi' }],
++          course_name: 'CS101',
++          stream: true,
++          api_key: 'k',
++        },
++        socket: { remoteAddress: '127.0.0.1' } as any,
++      }) as any,
++      res as any,
++    )
++    expect(res.status).toHaveBeenCalledWith(502)
++    expect(res.json).toHaveBeenCalledWith({
++      error:
++        "Model provider error: VLLM API error 400: This model's maximum context length is 262144 tokens.",
++    })
++  })
++
++  it('keeps API keys and messages out of analytics', async () => {
++    const capture = vi.spyOn(posthog, 'capture')
++    hoisted.validateRequestBody.mockRejectedValueOnce(new Error('bad'))
++    await chat(
++      createMockReq({
++        method: 'POST',
++        body: {
++          model: 'gpt-4o',
++          messages: [{ role: 'user', content: 'private text' }],
++          course_name: 'CS101',
++          api_key: 'uc_secret_body',
++        },
++        socket: { remoteAddress: '127.0.0.1' } as any,
++      }) as any,
++      createMockRes() as any,
++    )
++    hoisted.validateApiKeyAndRetrieveData.mockResolvedValueOnce({
++      isValidApiKey: false,
++      authContext: { user: { profile: { email: 'u@example.com' } } },
++    })
++    await chat(
++      createMockReq({
++        method: 'POST',
++        body: {
++          model: 'gpt-4o',
++          messages: [{ id: 'm1', role: 'user', content: 'hi' }],
++          course_name: 'CS101',
++          api_key: 'uc_secret_invalid',
++        },
++        socket: { remoteAddress: '127.0.0.1' } as any,
++      }) as any,
++      createMockRes() as any,
++    )
++    const captured = JSON.stringify(capture.mock.calls)
++    expect(capture).toHaveBeenCalled()
++    expect(captured).not.toContain('uc_secret')
++    expect(captured).not.toContain('private text')
++    capture.mockRestore()
++  })
++
+   it('calls handleNonStreamingResponse when stream=false', async () => {
+     const res = createMockRes()
+     await chat(
+diff --git a/apps/frontend/src/pages/api/chat-api/chat.ts b/apps/frontend/src/pages/api/chat-api/chat.ts
+index 83d29f2..fd22d8b 100644
+--- a/apps/frontend/src/pages/api/chat-api/chat.ts
++++ b/apps/frontend/src/pages/api/chat-api/chat.ts
+@@ -96,9 +96,10 @@ async function chat(req: NextApiRequest, res: NextApiResponse): Promise<void> {
+       course: body?.course_name,
+       reason: error.message,
+     })
++    // The body carries the caller's API key and messages: send neither to analytics.
+     posthog.capture('Invalid Request Body', {
+       distinct_id: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+-      body: body,
++      course: body?.course_name,
+       error: error.message,
+     })
+ 
+@@ -138,7 +139,6 @@ async function chat(req: NextApiRequest, res: NextApiResponse): Promise<void> {
+   if (!isValidApiKey) {
+     posthog.capture('stream_api_invalid_api_key', {
+       distinct_id: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+-      api_key: api_key,
+       user_id: email,
+     })
+     res.status(403).json({ error: 'Invalid API key' })
+@@ -381,7 +381,24 @@ async function chat(req: NextApiRequest, res: NextApiResponse): Promise<void> {
+ 
+   // Make the API request to the chat handler
+   const baseUrl = getBaseUrl()
+-  const apiResponse = await routeModelRequest(chatBody, controller, baseUrl)
++  let apiResponse: Response
++  try {
++    apiResponse = await routeModelRequest(chatBody, controller, baseUrl)
++  } catch (error) {
++    // Runners throw on provider errors (a prompt over the model's context window
++    // among them). Unhandled, that became an opaque 500 "Internal server error";
++    // the caller needs the provider's reason to act on it.
++    const reason = (error as Error)?.message ?? String(error)
++    log.warn('chat model request threw', { course: course_name, model }, error)
++    posthog.capture('stream_api_error', {
++      distinct_id: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
++      error: reason,
++      status: 502,
++      user_id: email,
++    })
++    res.status(502).json({ error: `Model provider error: ${reason}` })
++    return
++  }
+ 
+   // Handle errors from the chat handler API
+   if (!apiResponse.ok) {
+@@ -433,6 +450,12 @@ async function chat(req: NextApiRequest, res: NextApiResponse): Promise<void> {
+   }
+ }
+ 
++// Agent conversations outgrow Next's default 1 MB request body long before they fill
++// a 262k-token context window; match the 50 MB that logConversation accepts.
++export const config = {
++  api: { bodyParser: { sizeLimit: '50mb' } },
++}
++
+ // Public API route with no auth wrapper: open the request context here so the
+ // lines carry rid= and path=, the X-Request-ID header is sent, and a throw
+ // becomes one ERROR line and a 500.
+-- 
+2.39.5 (Apple Git-154)
+
