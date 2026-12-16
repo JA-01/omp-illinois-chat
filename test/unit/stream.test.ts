@@ -39,7 +39,8 @@ describe("request", () => {
 		});
 		expect(body.messages).toHaveLength(1);
 		expect(body.messages[0]!.content).toStartWith("<system_prompt>\nYou are a coding agent.");
-		expect(body.messages[0]!.content).toEndWith("</system_prompt>\n\nhello");
+		expect(body.messages[0]!.content).toContain("</system_prompt>\n\n<transport_note>");
+		expect(body.messages[0]!.content).toEndWith("</transport_note>\n\nhello");
 		expect(headers.get("accept-encoding")).toBe("identity");
 	});
 

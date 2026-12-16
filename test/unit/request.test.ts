@@ -11,7 +11,8 @@ describe("toChatMessages", () => {
 		expect(first!.content).toStartWith("<system_prompt>\nBe terse.\n\n");
 		expect(first!.content).toContain("<User Query>");
 		expect(first!.content).toContain("square bracket right after a number and a period");
-		expect(first!.content).toEndWith("</system_prompt>\n\nhi");
+		expect(first!.content).toContain("</system_prompt>\n\n<transport_note>");
+		expect(first!.content).toEndWith("</transport_note>\n\nhi");
 	});
 
 	it("merges same-role turns, drops thinking, and writes tool results as user text", () => {
@@ -33,7 +34,8 @@ describe("toChatMessages", () => {
 		expect(messages.map(message => message.role)).toEqual(["user", "assistant", "user"]);
 		expect(messages[0]!.content).toEndWith("look\n[image omitted]\n\nnote");
 		expect(messages[1]!.content).toBe('Reading.\n[called read {"path":"a"}]');
-		expect(messages[2]!.content).toBe("[read result]\nbody");
+		expect(messages[2]!.content).toStartWith("<transport_note>");
+		expect(messages[2]!.content).toEndWith("</transport_note>\n\n[read result]\nbody");
 	});
 
 	it("opens with the notes when the conversation starts with the assistant", () => {
