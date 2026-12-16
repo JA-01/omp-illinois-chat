@@ -48,7 +48,7 @@ On the **LLMs** page, under **NCSA Hosted VLMs**, check that **Qwen 3.6 27B** is
 
 ![The NCSA Hosted VLMs panel on the LLMs page with the Qwen 3.6 27B toggle on](docs/images/llms-qwen.png)
 
-Other models work too, as long as their context window is at least 32K tokens (see [Models](#models)). The paid ones, like Anthropic and OpenAI, need the chatbot owner's API keys on this same page.
+Other models work too, as long as their context window is at least 32K tokens (see [Models](#models)). At the moment, all models other than Qwen 3.6 27B have their context window set to 8k tokens on the Ollama server they're running on, so they can't be used. The paid ones, like Anthropic and OpenAI, need the chatbot owner's API keys on this same page.
 
 ### 3. Get an API key
 
